@@ -180,6 +180,7 @@ The approved initial Python foundation uses:
 - Python dataclasses for future internal data models.
 - pandas for financial time-series data.
 - NumPy for explicit numerical operations and IEEE-754 finite-value handling.
+- SciPy for established higher-moment and rank-statistic implementations.
 - vectorbt provisionally as the backtest executor behind the research package's
   own interface.
 - pytest for automated testing.
@@ -373,6 +374,107 @@ JSON and fingerprints alongside data provenance, software and operation
 versions, hypotheses, and experiment results, but no persistent feature store
 or AI integration is currently implemented.
 
+### Forward outcomes and exploratory statistics
+
+**Current.** `outcomes.py` creates explicitly noncausal forward simple and log
+returns. A forward return is indexed at its starting timestamp so it can be
+paired with a feature observed at that time, but it is not known until its
+ending timestamp. Every `ForwardReturns` object therefore retains an aligned
+ending-timestamp Series in addition to its values, return kind, observation
+horizon, and potential-overlap flag. Future validation can use those ending
+timestamps to reject outcomes crossing chronological development, validation,
+or holdout boundaries.
+
+Forward horizons count observations rather than elapsed calendar time. Simple
+returns use `P_(t+h) / P_t - 1`; log returns use
+`log(P_(t+h)) - log(P_t)`. Missing endpoints and terminal rows without a future
+observation produce `NaN`. A horizon greater than one is marked as potentially
+overlapping because consecutive labels reuse return intervals. This flag does
+not imply that one-period returns are independent: volatility clustering,
+market regimes, microstructure, and other general time-series dependence may
+exist without interval overlap.
+
+Forward outcomes are not registered in the causal feature-expression catalog,
+and the feature module does not import the outcome module. They are research
+labels only. A frozen `ForwardReturns` dataclass still contains mutable pandas
+objects, so every public consumer revalidates its values, ending timestamps,
+alignment, horizon, and overlap metadata before using independent copies.
+
+**Current.** `exploratory.py` provides:
+
+- Counts, mean, median, sample variance and standard deviation, adjusted
+  skewness, Fisher excess kurtosis, and linearly interpolated quantiles.
+- Pairwise-complete Pearson correlation and average-rank Spearman correlation.
+- Pearson autocorrelation at configurable positive observation lags.
+- Conditional sample probabilities, expectations, and distributions using
+  nullable boolean conditions.
+- Retrospective quantile grouping and forward-outcome distribution comparisons.
+
+Aggregate statistics use `None` when their mathematical sample-size or
+variation requirements are not met; observation-level undefined values remain
+`NaN`. Mean, median, and quantiles require one valid observation; variance and
+standard deviation require `n > ddof`; skewness requires at least three
+nonconstant observations; excess kurtosis requires at least four nonconstant
+observations; and correlation requires at least two valid, nonconstant pairs.
+Every result reports the applicable observation counts rather than hiding
+missing or insufficient samples.
+
+Paired analyses require exactly equal timestamp indexes and remove missing
+values pairwise. Conditions use pandas nullable booleans: missing conditions
+are excluded, and a missing event or value under a true condition is excluded
+from the applicable denominator while remaining visible in reported counts.
+Inputs are never sorted, filled, interpolated, silently realigned, or mutated.
+
+Quantile boundaries use **all valid feature observations**, including rows
+whose forward outcomes are missing. They are not recalculated from only the
+feature/outcome pairs. Duplicate boundaries raise by default; explicit `drop`
+behavior may reduce the actual group count. Constant features cannot form
+quantile groups. Structurally present groups with no observations are retained,
+and groups with feature observations but no valid outcomes report zero valid
+outcomes and undefined aggregate statistics.
+
+Quantile boundaries calculated over the full supplied sample are retrospective
+and contain information about the future feature distribution relative to an
+earlier timestamp. Quantile assignments therefore must not be inserted into
+causal feature expressions or directly treated as historical trading signals.
+A future causal strategy would need boundaries estimated only from information
+available at each decision time, such as a fixed training sample or trailing
+window.
+
+Quantile outcome analysis includes an unconditional outcome distribution for
+comparison. This baseline uses valid outcomes at timestamps where the feature
+is valid, matching the union of the quantile-group analysis population. Each
+group separately reports its feature count, valid outcome count, outcome
+distribution, and observed positive-outcome proportion.
+
+All statistical result dataclasses carry an explicit `EXPLORATORY` status. The
+toolbox reports no p-values, confidence intervals, significance flags, or
+claims of causality, stability, predictiveness, or profitability. Searching
+many features, horizons, lags, conditions, or group counts creates selection
+and multiple-comparison risk even without formal tests. A relationship becomes
+evidence only after a separately approved validation plan freezes the
+hypothesis and evaluates robustness and out-of-sample behavior.
+
+Correlations between raw price levels are especially vulnerable to common
+trends, unit-root behavior, inflation, and regime changes. High Pearson or
+Spearman correlation between levels may be spurious; rank correlation does not
+make nonstationary data stationary. Full-sample summaries can also hide
+subperiod instability and must be interpreted as descriptions of the supplied
+sample only.
+
+Configurable limits bound rows, lag count, maximum lag, aggregate
+row-by-lag pair evaluations, quantile count, quantile groups, and estimated
+result cells. Limits are checked before ranking, grouping, or multi-lag work so
+a large request cannot evade the budget by splitting computation across many
+lags. Forward outcome calculation separately bounds input rows and horizon.
+
+Future persistent research memory may serialize these immutable aggregate
+results together with feature fingerprints, outcome definitions and ending
+timestamps, data provenance, software versions, parameters, counts, and an
+explicit exploratory or validated state. No formal hypothesis-testing system,
+persistent storage, strategy construction, backtesting connection, or AI
+integration is currently implemented.
+
 ## Current architecture
 
 ### TypeScript command-line portfolio analyzer
@@ -424,7 +526,9 @@ The Python 3.11 project is managed by uv and installed into an isolated
 test. It also contains a provider-neutral contract and strict validator for
 single-asset daily OHLCV data, a historical Yahoo data adapter, and composable
 mathematical primitives, baseline financial indicators, and a bounded feature
-expression evaluator. It does not yet contain strategies or backtesting logic.
+expression evaluator. It also contains explicit forward research outcomes and
+exploratory statistical summaries, but no formal statistical validation,
+strategies, or backtesting logic.
 
 ### Current system boundaries
 

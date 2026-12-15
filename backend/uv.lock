@@ -1102,6 +1102,7 @@ dependencies = [
     { name = "exchange-calendars" },
     { name = "numpy" },
     { name = "pandas" },
+    { name = "scipy" },
     { name = "vectorbt" },
     { name = "yfinance" },
 ]
@@ -1116,6 +1117,7 @@ requires-dist = [
     { name = "exchange-calendars", specifier = ">=4.13.4" },
     { name = "numpy", specifier = ">=2.4.6" },
     { name = "pandas" },
+    { name = "scipy", specifier = ">=1.17.1" },
     { name = "vectorbt" },
     { name = "yfinance", specifier = ">=1.8.0" },
 ]
