@@ -471,9 +471,109 @@ lags. Forward outcome calculation separately bounds input rows and horizon.
 Future persistent research memory may serialize these immutable aggregate
 results together with feature fingerprints, outcome definitions and ending
 timestamps, data provenance, software versions, parameters, counts, and an
-explicit exploratory or validated state. No formal hypothesis-testing system,
-persistent storage, strategy construction, backtesting connection, or AI
-integration is currently implemented.
+explicit exploratory or validated state. The foundational mean-effect
+validation framework described below is now implemented, but persistent
+storage, strategy construction, backtesting connection, and AI integration are
+not.
+
+### Foundational hypothesis validation
+
+**Current.** `validation.py` validates frozen conditional mean forward-return
+hypotheses on chronological discovery, validation, and final-holdout
+partitions. The initial scope supports IID Student t inference, Newey-West/HAC
+mean inference, marginal confidence intervals, and Bonferroni or Holm family
+correction. It does not support moving-block bootstrap, non-overlapping t
+tests, Benjamini-Hochberg correction, regression inference, sequential tests,
+or general correlation inference.
+
+Partitions use half-open timestamp intervals. A forward outcome whose starting
+timestamp belongs to a partition is usable only when its recorded ending
+timestamp is strictly earlier than that partition's exclusive end. Outcomes
+ending exactly at the next partition start are purged because they already use
+information from that next partition. Each sample reports candidate starts,
+feature availability, selection eligibility, missing values and endings,
+boundary purges, and final valid observations.
+
+The validation sample retains every original observation position inside its
+partition. Feature-threshold exclusions, missing outcomes, and purged labels
+become `NaN` gaps instead of causing later observations to move together. IID
+inference uses the valid selected values under its stated independence
+assumption. HAC inference operates on the full grid: excluded and missing rows
+contribute zero score at their original positions, and lagged covariance terms
+connect only observations separated by that actual observation lag.
+
+For a conditional mean estimated from `n` eligible observations, HAC uses the
+influence-score sequence `I_t (X_t - mean)` on the original grid and divides
+the Bartlett-weighted long-run score sum by `n^2`. This supports sparse frozen
+threshold conditions without pretending separated observations were adjacent.
+It still assumes a sufficiently stable, weakly dependent process and an
+appropriate predeclared bandwidth. A HAC lag below `outcome_horizon - 1` is
+evidence-quality insufficient for mechanically overlapping labels. IID
+inference on overlapping labels is likewise insufficient, while IID inference
+on non-overlapping labels retains an explicit unverified-independence warning.
+
+Every frozen mean hypothesis binds:
+
+- A canonical feature-expression JSON document and matching SHA-256
+  fingerprint.
+- A versioned hypothesis identifier and family identifier.
+- A structured all-valid or threshold-based sample-selection rule.
+- Forward-return kind and horizon.
+- Null mean and one- or two-sided alternative.
+- Alpha, matching marginal confidence level, and minimum sample size.
+- IID or HAC inference parameters.
+- A theoretical rationale and source identifiers.
+
+Sample preparation recomputes the frozen threshold rule on supplied feature
+values and checks feature fingerprint, outcome kind, horizon, hypothesis
+revision, family, and selection-rule fingerprints. The supplied feature
+fingerprint is provenance metadata; without evaluating from market data inside
+the same call, it cannot cryptographically prove that arbitrary caller values
+came from that expression. A future orchestration boundary must preserve that
+lineage.
+
+Reported effect sizes include the sample mean, raw difference from the frozen
+null, sample standard deviation, and standardized mean effect. Financial units
+remain primary; no automatic annualization or economic interpretation is
+applied. Marginal confidence intervals describe repeated-sampling coverage
+under the selected estimator's assumptions. They are not simultaneous family
+intervals and are not posterior probabilities that the true effect lies in the
+observed range.
+
+Numerical and evidence-quality behavior is explicit:
+
+- Configured minimum observations are separate from the mathematical minimum.
+- Zero variance retains the raw effect but produces no standardized effect,
+  standard error, test statistic, or p-value.
+- Numerical overflow and undefined or zero standard errors prevent statistical
+  qualification.
+- HAC row-by-lag work is bounded by an aggregate pair-evaluation limit.
+- Missing, sparse, IID-dependence, overlap, bandwidth, and external-isolation
+  limitations are retained as structured warnings.
+
+An individual result may report a raw p-value but cannot claim statistical
+support. An estimable raw result is marked `AWAITING_FAMILY_CORRECTION`.
+Bonferroni or Holm correction requires exactly every predeclared hypothesis
+identifier and revision once, on the same partition. Insufficient members
+remain in the family and conservatively contribute a correction p-value of
+one. Only the family-correction function can produce
+`STATISTICALLY_SUPPORTED_UNDER_ASSUMPTIONS`; otherwise results are inconclusive
+or evidence-quality insufficient.
+
+Multiple-testing correction covers only the declared family. It does not
+repair hidden trials, adaptive feature or threshold selection, optional
+stopping, repeated family creation, validation-driven revisions, or holdout
+reuse. Discovery data cannot produce a confirmatory validation result, but the
+in-memory package cannot enforce that validation or holdout partitions are
+opened only once across processes or research sessions. Durable isolation and
+an experiment ledger require future persistent orchestration. Any result used
+to revise a hypothesis turns that partition into development data.
+
+Statistical support is reported separately from economic relevance,
+theoretical plausibility, and user-specific suitability. The latter three are
+explicitly `NOT_EVALUATED`: a statistically distinguishable historical mean
+does not establish a mechanism, survive trading costs, control risk, or qualify
+a strategy for an investor.
 
 ## Current architecture
 
@@ -527,8 +627,8 @@ test. It also contains a provider-neutral contract and strict validator for
 single-asset daily OHLCV data, a historical Yahoo data adapter, and composable
 mathematical primitives, baseline financial indicators, and a bounded feature
 expression evaluator. It also contains explicit forward research outcomes and
-exploratory statistical summaries, but no formal statistical validation,
-strategies, or backtesting logic.
+exploratory statistical summaries, plus a reduced chronological mean-effect
+validation framework. It does not contain strategies or backtesting logic.
 
 ### Current system boundaries
 
