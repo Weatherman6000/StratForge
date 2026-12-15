@@ -473,8 +473,7 @@ results together with feature fingerprints, outcome definitions and ending
 timestamps, data provenance, software versions, parameters, counts, and an
 explicit exploratory or validated state. The foundational mean-effect
 validation framework described below is now implemented, but persistent
-storage, strategy construction, backtesting connection, and AI integration are
-not.
+storage, backtesting connection, and AI integration are not.
 
 ### Foundational hypothesis validation
 
@@ -575,6 +574,103 @@ explicitly `NOT_EVALUATED`: a statistically distinguishable historical mean
 does not establish a mechanism, survive trading costs, control risk, or qualify
 a strategy for an investor.
 
+### Dynamic strategy specifications and causal signals
+
+**Current.** `strategies.py` provides an immutable, bounded representation for
+single-asset, long-only strategies with at most one open position. A position
+is the state of being flat or long; the specification does not determine how
+many shares are held. Capital allocation, position sizing, order execution,
+portfolio accounting, costs, and performance remain responsibilities of the
+future backtester.
+
+Entry and exit conditions are recursive trees. Market-derived nodes compare
+two existing feature expressions, detect crossover or crossunder between two
+features, or combine other market conditions with `AND`, `OR`, and `NOT`.
+Boolean nodes therefore remain recursive rather than being limited to a flat
+list of comparisons. Entry trees must be entirely market-derived. Exit trees
+may additionally contain position comparisons for completed-bar state such as
+bars held or unrealized return at the close. Validation recursively rejects a
+position-dependent node anywhere inside an entry tree.
+
+`strategy_signals.py` evaluates only market-derived trees. It returns
+timestamp-aligned pandas nullable Boolean Series and uses three-valued Kleene
+logic: missing inputs remain unknown unless another Boolean operand determines
+the result. Comparisons are unknown when either numeric operand is missing.
+Crossover and crossunder require valid left and right observations on both the
+current and immediately preceding rows, so they do not bridge missing values.
+All market operations are causal and prefix stable for valid causal inputs.
+As with feature expressions, prefix stability cannot detect leakage already
+present in upstream data.
+
+Batch evaluation canonicalizes conditions and evaluates each identical feature
+expression only once across the supplied entry and exit trees. Deduplication is
+structural: algebraically different expressions are not treated as identical,
+even when they happen to return equal values. Existing feature validation,
+operation-domain checks, market-data revalidation, and numerical evaluation
+remain authoritative.
+
+Strategy JSON is strict and versioned. Canonical serialization expands
+defaults, sorts feature parameters and provenance metadata, and rejects unknown
+or missing fields, duplicate JSON keys, unsupported versions, non-finite
+numbers, cycles, excessive nesting, and configured resource-limit violations.
+SHA-256 behavioral fingerprints include canonical entry and exit trees, risk
+rules, and the recorded intrabar-conflict policy. Strategy identifiers,
+revisions, descriptions, and descriptive metadata remain serialized
+provenance but are excluded from that fingerprint. A matching fingerprint
+identifies canonical structure, not every mathematically equivalent formula,
+equivalent realized behavior, input data, software versions, or a complete
+experiment.
+
+Configured limits bound condition nodes and depth, Boolean fan-out, unique
+features, aggregate feature nodes, JSON bytes, input rows, holding periods,
+risk magnitudes, and conservatively estimated Series elements. Directly
+constructed dataclass instances receive the same validation as deserialized
+objects. Conditions do not permit arbitrary Python, imports, or dynamically
+registered operations.
+
+Risk exits record optional stop-loss, take-profit, and maximum-holding rules.
+Close-evaluated condition trees are distinct from stop-loss and take-profit
+orders, which are protective instructions evaluated against intraday OHLC
+ranges by a future executor. Daily OHLCV does not reveal whether a stop or
+target was touched first when both lie inside one bar. Automated research uses
+the conservative `STOP_FIRST` policy by default. `TAKE_PROFIT_FIRST` and
+`ERROR` are explicit alternatives retained in serialization and fingerprints.
+Execution assumptions must be chosen on methodological grounds and must not be
+optimized merely to improve historical performance.
+
+The approved execution contract for the next milestone is:
+
+- A condition observed from completed bar `t` can schedule an order only for
+  the next available session open. It cannot fill on bar `t`'s close.
+- A calendar gap does not create synthetic sessions; the next observed session
+  is the next possible open. A terminal signal with no later bar cannot fill.
+- Entry signals while already long and exit signals while flat are ignored and
+  are not queued. The initial scope does not allow pyramiding or same-bar exit
+  and re-entry.
+- If entry and exit conditions are simultaneously true while flat, entry is
+  the only applicable rule. While long, exit takes precedence and another
+  entry is ignored.
+- The entry session is holding bar one. Reaching the configured maximum at a
+  close schedules an exit for the next available open.
+- Scheduled next-open exits take precedence over later rules. During an open
+  position, protective stop/target handling precedes close-evaluated maximum
+  holding, position-dependent exits, and market exits. An eventual trade
+  record must retain the applied reason and any ambiguous intrabar conflict.
+- Zero-volume bars remain valid market observations but must not automatically
+  be assumed executable.
+
+These rules are documented but not executed in the current milestone. The
+subsequent backtesting milestone will begin with a small custom event-driven
+reference implementation so ordering, gap fills, state, and ambiguity are
+auditable. vectorbt acceleration may be considered later for behavior that can
+be shown equivalent to the reference implementation; it will not define
+StratForge's execution semantics.
+
+A strategy specification is a reproducible candidate configuration. Its
+existence or successful evaluation does not establish statistical credibility,
+economic value after costs, theoretical plausibility, or user-specific
+suitability. Those remain separate research and qualification questions.
+
 ## Current architecture
 
 ### TypeScript command-line portfolio analyzer
@@ -628,7 +724,9 @@ single-asset daily OHLCV data, a historical Yahoo data adapter, and composable
 mathematical primitives, baseline financial indicators, and a bounded feature
 expression evaluator. It also contains explicit forward research outcomes and
 exploratory statistical summaries, plus a reduced chronological mean-effect
-validation framework. It does not contain strategies or backtesting logic.
+validation framework. It now contains bounded dynamic strategy specifications
+and causal market-condition signal evaluation. It does not contain order
+execution, portfolio accounting, performance measurement, or backtesting.
 
 ### Current system boundaries
 
@@ -825,8 +923,10 @@ components begin development.
 
 ### Backtesting and research
 
-- Vectorized, event-driven, or hybrid execution.
-- Strategy and experiment representation.
+- Detailed design of the approved custom event-driven reference backtester and
+  the equivalence boundary for any later vectorbt acceleration.
+- Experiment representation and its binding to strategy, data, execution, and
+  validation fingerprints.
 - Entry/exit analysis and refinement methodology.
 - Position sizing, costs, slippage, calendars, and corporate actions.
 - Statistical discovery methods and multiple-testing controls.
@@ -869,6 +969,8 @@ will preserve it as historical research and selectively migrate validated
 mathematical logic and vectorbt workflows into the independent research
 package.
 
-Strategy schemas, execution timing, data contracts, costs, metrics, and
-validation methodology remain unresolved and must be agreed on before the first
-trading strategy is implemented.
+Market-data, feature, validation, and strategy schemas are now implemented.
+The next backtesting milestone will use the approved custom event-driven
+reference approach. Position sizing, fill models beyond the documented initial
+timing and protective-order assumptions, costs, metrics, and experiment-level
+reproducibility remain unresolved.
