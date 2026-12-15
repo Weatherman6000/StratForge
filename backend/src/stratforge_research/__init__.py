@@ -1,6 +1,29 @@
 """Deterministic quantitative research tools for StratForge."""
 
 from .data import MarketDataValidationError, validate_daily_ohlcv
+from .features import (
+    DEFAULT_EVALUATION_LIMITS,
+    EXPRESSION_SCHEMA_VERSION,
+    Call,
+    ColumnRef,
+    Constant,
+    EvaluationLimits,
+    FeatureEvaluationError,
+    FeatureEvaluationLimitError,
+    FeatureExpression,
+    FeatureExpressionValidationError,
+    InputColumn,
+    call,
+    column,
+    constant,
+    evaluate_feature,
+    expression_fingerprint,
+    expression_from_dict,
+    expression_from_json,
+    expression_to_dict,
+    expression_to_json,
+    validate_expression,
+)
 from .historical import MarketDataRetrievalError, fetch_daily_history
 from .indicators import (
     log_returns,
@@ -23,11 +46,31 @@ from .primitives import (
 
 __all__ = [
     "DailyMarketData",
+    "DEFAULT_EVALUATION_LIMITS",
+    "EXPRESSION_SCHEMA_VERSION",
+    "Call",
+    "ColumnRef",
+    "Constant",
+    "EvaluationLimits",
+    "FeatureEvaluationError",
+    "FeatureEvaluationLimitError",
+    "FeatureExpression",
+    "FeatureExpressionValidationError",
+    "InputColumn",
     "MarketDataMetadata",
     "MarketDataRetrievalError",
     "MarketDataValidationError",
     "PriceAdjustment",
+    "call",
+    "column",
+    "constant",
     "ema",
+    "evaluate_feature",
+    "expression_fingerprint",
+    "expression_from_dict",
+    "expression_from_json",
+    "expression_to_dict",
+    "expression_to_json",
     "fetch_daily_history",
     "lag",
     "log_returns",
@@ -41,5 +84,6 @@ __all__ = [
     "safe_divide",
     "simple_returns",
     "validate_daily_ohlcv",
+    "validate_expression",
     "wilders_rsi",
 ]

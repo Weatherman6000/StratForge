@@ -300,11 +300,78 @@ leakage; an upstream Series may already contain revised, backfilled, globally
 normalized, or otherwise future-derived information. Data lineage and
 availability-time validation remain required at later research boundaries.
 
-The functions compose through ordinary Python and pandas operations so future
-research can construct original mathematical features without being confined
-to the baseline indicator catalog. No custom expression language, feature
-registry, strategy engine, hypothesis-testing framework, or AI execution layer
-has been introduced.
+The functions remain directly composable through ordinary Python and pandas
+operations. The bounded expression representation described below provides a
+second, non-executable composition route. No strategy engine,
+hypothesis-testing framework, or AI execution layer has been introduced.
+
+### Composable feature expressions
+
+**Current.** `features.py` provides a bounded, provider-independent expression
+tree for composing OHLCV columns, finite numeric constants, arithmetic,
+mathematical primitives, and baseline indicators without executing arbitrary
+Python. Frozen `ColumnRef`, `Constant`, and versioned `Call` dataclasses form
+the recursive representation. Helper functions construct canonical nodes, but
+all public validation, serialization, hashing, and evaluation entry points also
+validate directly constructed dataclass instances.
+
+An explicit internal operation catalog is the only route from a serialized
+operation name to executable code. Each catalog entry records its mathematical
+definition, version, argument names, parameter schemas, input-domain
+restrictions, causality, constraints, evaluator, and conservative Series
+allocation estimate. This metadata is structured so it can eventually be
+presented as an approved tool description to a research agent, but the catalog
+cannot be extended by an expression or an LLM at runtime.
+
+Expressions use a versioned, strict JSON representation. Deserialization
+rejects unknown fields and operations, unsupported versions, duplicate keys,
+non-standard numeric constants, excessive size or nesting, cycles, and invalid
+parameters. Omitted operation defaults are expanded and parameter names are
+sorted, so omitted defaults and equivalent explicitly supplied defaults have
+the same canonical JSON. A SHA-256 fingerprint identifies that canonical tree
+structure. It does not establish algebraic equivalence, identify input data or
+software versions, or represent a complete experiment.
+
+Evaluation accepts `DailyMarketData` and returns one independently owned,
+timestamp-aligned `float64` Series. Constants are broadcast to the validated
+market-data index. Identical subtrees are memoized within one evaluation. The
+existing provider-independent market-data validator is rerun before every
+evaluation because a frozen `DailyMarketData` dataclass still contains a
+mutable DataFrame; the evaluator uses the validator's independent copy rather
+than trusting prior validation.
+
+Configurable limits bound expression nodes and depth, serialized JSON bytes,
+input rows, lookback parameters, real parameter magnitude, and conservatively
+estimated Series elements. The Series estimate includes column and constant
+nodes as well as operation outputs and expected intermediate allocations.
+Structural and input-size checks occur before recursive evaluation or hashing,
+and malformed deeply nested JSON is converted to a controlled validation
+failure.
+
+Failure categories remain distinct:
+
+- Invalid structure, operations, versions, or parameters raise an expression
+  validation error.
+- Resource-budget violations raise an evaluation-limit error before numerical
+  evaluation.
+- Mutated or otherwise invalid OHLCV input raises the existing market-data
+  validation error.
+- A structurally valid expression whose evaluated values violate an
+  operation's mathematical domain raises a feature-evaluation error.
+- Per-observation warm-up, missing, zero-denominator, and overflow cases retain
+  the established `NaN` conventions rather than failing the whole expression.
+
+Only causal operations are allowlisted. Prefix-stability tests cover every
+operation and representative nested compositions. As with the underlying
+toolbox, prefix stability cannot detect upstream data leakage or make a
+same-bar result available before `bar_end`. Future strategy execution must
+enforce information and execution timing separately.
+
+The expression representation is independent of LLM providers, strategies,
+backtesting, APIs, and persistence. Future research memory may store canonical
+JSON and fingerprints alongside data provenance, software and operation
+versions, hypotheses, and experiment results, but no persistent feature store
+or AI integration is currently implemented.
 
 ## Current architecture
 
@@ -356,8 +423,8 @@ The Python 3.11 project is managed by uv and installed into an isolated
 `stratforge_research` package is importable and has an initial pytest import
 test. It also contains a provider-neutral contract and strict validator for
 single-asset daily OHLCV data, a historical Yahoo data adapter, and composable
-mathematical primitives and baseline financial indicators. It does not yet
-contain strategies or backtesting logic.
+mathematical primitives, baseline financial indicators, and a bounded feature
+expression evaluator. It does not yet contain strategies or backtesting logic.
 
 ### Current system boundaries
 
