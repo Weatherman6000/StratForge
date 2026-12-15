@@ -179,6 +179,7 @@ The approved initial Python foundation uses:
 - Python 3.11, subject to dependency compatibility.
 - Python dataclasses for future internal data models.
 - pandas for financial time-series data.
+- NumPy for explicit numerical operations and IEEE-754 finite-value handling.
 - vectorbt provisionally as the backtest executor behind the research package's
   own interface.
 - pytest for automated testing.
@@ -259,6 +260,52 @@ yfinance is intended for research and personal use and is not yet approved as a
 production or commercial data source. No automatic retries, caching, or live
 trading behavior has been introduced.
 
+### Mathematical research toolbox
+
+**Current.** `primitives.py` provides lagged observations, trailing rolling
+mean, standard deviation, minimum, maximum, z-score, recursive exponential
+moving average, and safe division. `indicators.py` provides simple and
+logarithmic returns, rolling volatility, relative volume, and Wilder's RSI.
+These functions are deterministic calculations and therefore belong to the
+authoritative quantitative-tool boundary rather than to future LLM reasoning.
+
+The toolbox uses a composable pandas `Series`-in/`Series`-out contract:
+
+- Inputs use a unique, strictly increasing `DatetimeIndex` and real numeric
+  values. Outputs are independent `float64` Series with the same timestamps.
+- Windows are trailing and count observations, not elapsed calendar time. A
+  full window is required by default; an explicitly lower `min_periods` counts
+  non-missing observations within that trailing window.
+- Missing observations remain `NaN`. No operation sorts, fills, interpolates,
+  drops, or silently realigns observations. EMA retains its recursive state
+  across a missing observation but returns `NaN` at the missing timestamp.
+- Safe division returns `NaN` for zero or missing denominators. No universal
+  epsilon is imposed. Any infinity produced by numerical overflow is also
+  normalized to `NaN` rather than treated as a valid feature value.
+- Logarithmic returns use differences of logarithms, avoiding intermediate
+  overflow from extreme price ratios.
+- Rolling standard deviation and volatility use sample deviation (`ddof=1`) by
+  default. Volatility annualization assumes that the configured factor matches
+  the return frequency. Multi-period or overlapping returns and irregular
+  calendar gaps require additional methodological care.
+- Relative volume compares current volume with a trailing baseline containing
+  only earlier observations. Wilder's RSI uses a simple-average seed followed
+  by the exact recursive Wilder smoothing convention; missing prices break the
+  sequence and require a new seed.
+
+Every operation is causal with respect to its supplied Series: calculating it
+on a historical prefix produces the same prefix values after future rows are
+appended. Prefix stability is necessary but not sufficient to prevent data
+leakage; an upstream Series may already contain revised, backfilled, globally
+normalized, or otherwise future-derived information. Data lineage and
+availability-time validation remain required at later research boundaries.
+
+The functions compose through ordinary Python and pandas operations so future
+research can construct original mathematical features without being confined
+to the baseline indicator catalog. No custom expression language, feature
+registry, strategy engine, hypothesis-testing framework, or AI execution layer
+has been introduced.
+
 ## Current architecture
 
 ### TypeScript command-line portfolio analyzer
@@ -308,8 +355,9 @@ The Python 3.11 project is managed by uv and installed into an isolated
 `backend/.venv`. Its dependencies are resolved in `backend/uv.lock`. The
 `stratforge_research` package is importable and has an initial pytest import
 test. It also contains a provider-neutral contract and strict validator for
-single-asset daily OHLCV data, but it does not yet contain strategies,
-financial calculations, or backtesting logic.
+single-asset daily OHLCV data, a historical Yahoo data adapter, and composable
+mathematical primitives and baseline financial indicators. It does not yet
+contain strategies or backtesting logic.
 
 ### Current system boundaries
 

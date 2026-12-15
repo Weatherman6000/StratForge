@@ -5,6 +5,7 @@ description = "Deterministic quantitative research tools for StratForge"
 requires-python = ">=3.11,<3.12"
 dependencies = [
     "exchange-calendars>=4.13.4",
+    "numpy>=2.4.6",
     "pandas",
     "vectorbt",
     "yfinance>=1.8.0",
