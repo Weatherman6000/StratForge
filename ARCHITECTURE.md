@@ -81,6 +81,38 @@ may be migrated selectively, with their source repository, commit, notebook,
 and any corrections recorded. StratForge does not depend on those notebooks at
 runtime.
 
+### Daily market data contract
+
+The research package accepts provider-neutral, single-asset daily OHLCV data as
+a pandas `DataFrame` paired with immutable dataclass metadata.
+
+The approved contract requires:
+
+- Lowercase `open`, `high`, `low`, `close`, and `volume` columns. Input order is
+  flexible; validated output uses canonical OHLCV order.
+- A unique, strictly increasing, timezone-aware `DatetimeIndex` named
+  `bar_end`, normalized to UTC in validated output.
+- One daily bar per exchange-local date.
+- Real numeric, finite values normalized to `float64`.
+- Positive prices, non-negative volume, and internally consistent OHLC ranges.
+- Explicit symbol, currency, exchange timezone, source, UTC retrieval time, and
+  split-adjustment metadata.
+- An independent validated copy; caller-owned data is never mutated or repaired.
+
+`bar_end` is the earliest theoretical availability of complete bar information,
+not a guarantee of provider publication time. Future strategy and execution
+logic may use a bar only after its `bar_end` timestamp.
+
+Split-adjusted data uses normalized share units, including the corresponding
+inverse volume adjustment. Dividend income is not yet modeled, so these prices
+must not be treated as total-return or executable dividend-adjusted prices.
+
+Zero-volume observations are valid, but future execution logic must not assume
+that trades can be filled on those bars. Until corporate-action and exchange
+calendar data are introduced, the validator cannot independently verify price
+adjustments or identify missing trading sessions. It therefore rejects missing
+values within supplied rows while accepting calendar gaps.
+
 ## Current architecture
 
 ### TypeScript command-line portfolio analyzer
@@ -129,8 +161,9 @@ backend/pyproject.toml
 The Python 3.11 project is managed by uv and installed into an isolated
 `backend/.venv`. Its dependencies are resolved in `backend/uv.lock`. The
 `stratforge_research` package is importable and has an initial pytest import
-test, but it does not yet contain strategies, financial calculations, or
-backtesting logic.
+test. It also contains a provider-neutral contract and strict validator for
+single-asset daily OHLCV data, but it does not yet contain strategies,
+financial calculations, or backtesting logic.
 
 ### Current system boundaries
 
