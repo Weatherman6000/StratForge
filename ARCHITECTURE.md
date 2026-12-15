@@ -55,6 +55,118 @@ The LLM may not substitute generated values or narrative reasoning for tool
 results. Its interpretations must link back to recorded experiments and remain
 distinguishable from measured evidence.
 
+### Long-term research behavior
+
+The following principles are approved constraints for the future research
+system. They describe intended behavior, not currently implemented
+functionality.
+
+#### Autonomous research
+
+StratForge should independently explore financial data, generate explicit
+hypotheses, design experiments, select approved tools, interpret results, and
+iteratively refine research ideas. Autonomy must remain bounded by configured
+tool permissions, computation budgets, stopping conditions, validation rules,
+and human-approval boundaries.
+
+#### Creative synthesis
+
+Research must not be limited to a fixed catalog of technical indicators. The
+system may construct custom mathematical features and combine established
+indicators, statistical methods, and existing research methodologies in novel
+ways. Generated features and combinations must be represented explicitly,
+versioned, reproducible, and evaluated by deterministic tools.
+
+#### Interdisciplinary reasoning
+
+Hypothesis generation may incorporate academic literature, behavioral finance,
+psychology, economics, company fundamentals, and news when relevant. Every
+external input must retain its source, publication time, applicable market
+context, and availability time so the system can evaluate relevance and prevent
+future information from entering historical experiments.
+
+#### Empirical integrity
+
+Numerical claims must be grounded in reproducible experiments, and literature
+claims must be grounded in verifiable sources. Research reports must clearly
+distinguish:
+
+- Direct observations from data or tool output.
+- Statistical inferences supported by an identified method and assumptions.
+- Speculative explanations or proposed causal mechanisms that have not been
+  established empirically.
+
+The system must not convert an attractive narrative, correlation, or cited
+claim into evidence of a tradable effect without independent evaluation.
+
+#### Research transparency
+
+The research record must preserve successful, failed, untested, and
+inconclusive hypotheses. Each record should retain the hypothesis's reasoning,
+assumptions, proposed falsification criteria, experiments, results, revisions,
+and limitations. Failed or contradictory work must not be silently discarded
+from the evidence available to later research.
+
+#### Personalization and objective evaluation
+
+User-defined investment objectives, risk tolerance, time horizons, liquidity
+needs, and other constraints should guide hypothesis generation, strategy
+construction, candidate filtering, and ranking.
+
+Personalization must not change the underlying standards of statistical
+validity. Data-quality rules, bias controls, validation procedures, and the
+interpretation of statistical evidence must remain consistent across users.
+
+#### Configurable qualification
+
+The system must distinguish among:
+
+1. A predictive statistical relationship.
+2. An economically meaningful trading edge after realistic assumptions and
+   costs.
+3. A strategy that also satisfies a particular user's objectives and
+   constraints.
+
+These qualification stages must be reported separately. Universal return or
+performance thresholds are not approved at this stage; future qualification
+criteria should be explicit and configurable rather than embedded as hidden
+constants.
+
+#### Persistent research memory
+
+Future persistence should retain hypotheses, logical reasoning, experiment
+configurations, results, successful and unsuccessful methods, supporting and
+contradictory evidence, applicable market conditions, and validation status
+across research sessions. Stored memory must preserve provenance and versions
+so later agents can distinguish historical evidence from current conclusions.
+
+#### Exploration and exploitation
+
+The research process should balance:
+
+- **Exploitation:** extend, combine, and validate promising prior discoveries.
+- **Exploration:** investigate unfamiliar methods, alternative explanations,
+  and new data or research domains.
+
+Previously successful findings must be reassessed when data, assumptions,
+market regimes, implementation, or user objectives change. Research memory
+should inform new work without permanently anchoring the system to old results.
+
+#### Bias prevention
+
+Research design, data preparation, experimentation, and reporting must actively
+guard against look-ahead bias, data leakage, survivorship bias, selection bias,
+publication bias, confirmation bias, repeated holdout use, multiple-testing
+effects, and overfitting. Bias controls apply to both deterministic experiments
+and information supplied to the LLM. Any known limitation or unresolved source
+of bias must be reported with the result.
+
+These principles imply future support for structured hypothesis records,
+source provenance, experiment lineage, user-constraint profiles, qualification
+states, and versioned research memory. Their exact schemas, storage technology,
+ranking formulas, and agent-control mechanisms remain unresolved until those
+components are designed.
+
 ### Python research package foundation
 
 StratForge uses a monorepo containing the existing React/TypeScript frontend and
@@ -80,6 +192,72 @@ logic, strategy definitions, parameter-sweep techniques, and vectorbt workflows
 may be migrated selectively, with their source repository, commit, notebook,
 and any corrections recorded. StratForge does not depend on those notebooks at
 runtime.
+
+### Daily market data contract
+
+The research package accepts provider-neutral, single-asset daily OHLCV data as
+a pandas `DataFrame` paired with immutable dataclass metadata.
+
+The approved contract requires:
+
+- Lowercase `open`, `high`, `low`, `close`, and `volume` columns. Input order is
+  flexible; validated output uses canonical OHLCV order.
+- A unique, strictly increasing, timezone-aware `DatetimeIndex` named
+  `bar_end`, normalized to UTC in validated output.
+- One daily bar per exchange-local date.
+- Real numeric, finite values normalized to `float64`.
+- Positive prices, non-negative volume, and internally consistent OHLC ranges.
+- Explicit symbol, currency, exchange timezone, source, UTC retrieval time, and
+  split-adjustment metadata.
+- An independent validated copy; caller-owned data is never mutated or repaired.
+
+`bar_end` is the earliest theoretical availability of complete bar information,
+not a guarantee of provider publication time. Future strategy and execution
+logic may use a bar only after its `bar_end` timestamp.
+
+Split-adjusted data uses normalized share units, including the corresponding
+inverse volume adjustment. Dividend income is not yet modeled, so these prices
+must not be treated as total-return or executable dividend-adjusted prices.
+
+Zero-volume observations are valid, but future execution logic must not assume
+that trades can be filled on those bars. Until corporate-action and exchange
+calendar data are introduced, the validator cannot independently verify price
+adjustments or identify missing trading sessions. It therefore rejects missing
+values within supplied rows while accepting calendar gaps.
+
+### Historical market data retrieval
+
+yfinance is the approved initial provider for research-oriented historical
+stock and ETF data. The research package calls yfinance directly rather than
+through vectorbt so provider behavior remains separate from the provisional
+backtest executor.
+
+The initial retrieval scope is US-listed equities and ETFs compatible with the
+XNYS session calendar. Retrieval verifies Yahoo's instrument type, exchange
+code, currency, and exchange timezone. Timezone agreement alone is not
+sufficient to establish compatibility.
+
+`exchange-calendars` maps each provider session date to its official UTC close,
+including daylight-saving changes and early closes. The availability cutoff is
+captured before the provider request; a bar whose scheduled close is later than
+that cutoff is rejected as potentially incomplete. Returned dates must also
+fall within the requested inclusive-start, exclusive-end interval.
+
+Only sessions returned by Yahoo are mapped. Missing calendar sessions remain
+gaps and are never silently fabricated. Provider-specific output is reduced to
+canonical OHLCV data and then passed to the provider-independent validator,
+which remains authoritative for OHLCV validity.
+
+Yahoo ordinary OHLC is treated as split-adjusted and `Adj Close` is excluded
+because it also incorporates distributions. This split-adjustment assumption
+cannot be independently verified from OHLCV values, and Yahoo may revise
+history. Additionally, yfinance fills missing volume with zero internally, so a
+zero cannot distinguish reported zero trading from unavailable volume. Future
+execution logic must not infer that a zero-volume bar is tradable.
+
+yfinance is intended for research and personal use and is not yet approved as a
+production or commercial data source. No automatic retries, caching, or live
+trading behavior has been introduced.
 
 ## Current architecture
 
@@ -129,8 +307,9 @@ backend/pyproject.toml
 The Python 3.11 project is managed by uv and installed into an isolated
 `backend/.venv`. Its dependencies are resolved in `backend/uv.lock`. The
 `stratforge_research` package is importable and has an initial pytest import
-test, but it does not yet contain strategies, financial calculations, or
-backtesting logic.
+test. It also contains a provider-neutral contract and strict validator for
+single-asset daily OHLCV data, but it does not yet contain strategies,
+financial calculations, or backtesting logic.
 
 ### Current system boundaries
 
@@ -256,7 +435,8 @@ No publication or research-data provider has been selected.
 - Apply documented corporate-action policies.
 - Detect missing, stale, duplicated, or inconsistent observations.
 
-No market-data provider has been selected.
+yfinance is the approved initial historical provider. Other market,
+fundamental, and research-data providers remain unresolved.
 
 ### Persistence
 
@@ -335,7 +515,7 @@ components begin development.
 
 ### Data and validation
 
-- Market, fundamental, and research-data providers.
+- Production market-data, fundamental-data, and research-data providers.
 - Licensing, caching, provenance, and point-in-time requirements.
 - Out-of-sample, walk-forward, and regime-validation standards.
 - Benchmark and personalized objective definitions.
