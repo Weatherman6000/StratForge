@@ -55,6 +55,118 @@ The LLM may not substitute generated values or narrative reasoning for tool
 results. Its interpretations must link back to recorded experiments and remain
 distinguishable from measured evidence.
 
+### Long-term research behavior
+
+The following principles are approved constraints for the future research
+system. They describe intended behavior, not currently implemented
+functionality.
+
+#### Autonomous research
+
+StratForge should independently explore financial data, generate explicit
+hypotheses, design experiments, select approved tools, interpret results, and
+iteratively refine research ideas. Autonomy must remain bounded by configured
+tool permissions, computation budgets, stopping conditions, validation rules,
+and human-approval boundaries.
+
+#### Creative synthesis
+
+Research must not be limited to a fixed catalog of technical indicators. The
+system may construct custom mathematical features and combine established
+indicators, statistical methods, and existing research methodologies in novel
+ways. Generated features and combinations must be represented explicitly,
+versioned, reproducible, and evaluated by deterministic tools.
+
+#### Interdisciplinary reasoning
+
+Hypothesis generation may incorporate academic literature, behavioral finance,
+psychology, economics, company fundamentals, and news when relevant. Every
+external input must retain its source, publication time, applicable market
+context, and availability time so the system can evaluate relevance and prevent
+future information from entering historical experiments.
+
+#### Empirical integrity
+
+Numerical claims must be grounded in reproducible experiments, and literature
+claims must be grounded in verifiable sources. Research reports must clearly
+distinguish:
+
+- Direct observations from data or tool output.
+- Statistical inferences supported by an identified method and assumptions.
+- Speculative explanations or proposed causal mechanisms that have not been
+  established empirically.
+
+The system must not convert an attractive narrative, correlation, or cited
+claim into evidence of a tradable effect without independent evaluation.
+
+#### Research transparency
+
+The research record must preserve successful, failed, untested, and
+inconclusive hypotheses. Each record should retain the hypothesis's reasoning,
+assumptions, proposed falsification criteria, experiments, results, revisions,
+and limitations. Failed or contradictory work must not be silently discarded
+from the evidence available to later research.
+
+#### Personalization and objective evaluation
+
+User-defined investment objectives, risk tolerance, time horizons, liquidity
+needs, and other constraints should guide hypothesis generation, strategy
+construction, candidate filtering, and ranking.
+
+Personalization must not change the underlying standards of statistical
+validity. Data-quality rules, bias controls, validation procedures, and the
+interpretation of statistical evidence must remain consistent across users.
+
+#### Configurable qualification
+
+The system must distinguish among:
+
+1. A predictive statistical relationship.
+2. An economically meaningful trading edge after realistic assumptions and
+   costs.
+3. A strategy that also satisfies a particular user's objectives and
+   constraints.
+
+These qualification stages must be reported separately. Universal return or
+performance thresholds are not approved at this stage; future qualification
+criteria should be explicit and configurable rather than embedded as hidden
+constants.
+
+#### Persistent research memory
+
+Future persistence should retain hypotheses, logical reasoning, experiment
+configurations, results, successful and unsuccessful methods, supporting and
+contradictory evidence, applicable market conditions, and validation status
+across research sessions. Stored memory must preserve provenance and versions
+so later agents can distinguish historical evidence from current conclusions.
+
+#### Exploration and exploitation
+
+The research process should balance:
+
+- **Exploitation:** extend, combine, and validate promising prior discoveries.
+- **Exploration:** investigate unfamiliar methods, alternative explanations,
+  and new data or research domains.
+
+Previously successful findings must be reassessed when data, assumptions,
+market regimes, implementation, or user objectives change. Research memory
+should inform new work without permanently anchoring the system to old results.
+
+#### Bias prevention
+
+Research design, data preparation, experimentation, and reporting must actively
+guard against look-ahead bias, data leakage, survivorship bias, selection bias,
+publication bias, confirmation bias, repeated holdout use, multiple-testing
+effects, and overfitting. Bias controls apply to both deterministic experiments
+and information supplied to the LLM. Any known limitation or unresolved source
+of bias must be reported with the result.
+
+These principles imply future support for structured hypothesis records,
+source provenance, experiment lineage, user-constraint profiles, qualification
+states, and versioned research memory. Their exact schemas, storage technology,
+ranking formulas, and agent-control mechanisms remain unresolved until those
+components are designed.
+
 ### Python research package foundation
 
 StratForge uses a monorepo containing the existing React/TypeScript frontend and
