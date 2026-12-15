@@ -113,6 +113,40 @@ calendar data are introduced, the validator cannot independently verify price
 adjustments or identify missing trading sessions. It therefore rejects missing
 values within supplied rows while accepting calendar gaps.
 
+### Historical market data retrieval
+
+yfinance is the approved initial provider for research-oriented historical
+stock and ETF data. The research package calls yfinance directly rather than
+through vectorbt so provider behavior remains separate from the provisional
+backtest executor.
+
+The initial retrieval scope is US-listed equities and ETFs compatible with the
+XNYS session calendar. Retrieval verifies Yahoo's instrument type, exchange
+code, currency, and exchange timezone. Timezone agreement alone is not
+sufficient to establish compatibility.
+
+`exchange-calendars` maps each provider session date to its official UTC close,
+including daylight-saving changes and early closes. The availability cutoff is
+captured before the provider request; a bar whose scheduled close is later than
+that cutoff is rejected as potentially incomplete. Returned dates must also
+fall within the requested inclusive-start, exclusive-end interval.
+
+Only sessions returned by Yahoo are mapped. Missing calendar sessions remain
+gaps and are never silently fabricated. Provider-specific output is reduced to
+canonical OHLCV data and then passed to the provider-independent validator,
+which remains authoritative for OHLCV validity.
+
+Yahoo ordinary OHLC is treated as split-adjusted and `Adj Close` is excluded
+because it also incorporates distributions. This split-adjustment assumption
+cannot be independently verified from OHLCV values, and Yahoo may revise
+history. Additionally, yfinance fills missing volume with zero internally, so a
+zero cannot distinguish reported zero trading from unavailable volume. Future
+execution logic must not infer that a zero-volume bar is tradable.
+
+yfinance is intended for research and personal use and is not yet approved as a
+production or commercial data source. No automatic retries, caching, or live
+trading behavior has been introduced.
+
 ## Current architecture
 
 ### TypeScript command-line portfolio analyzer
@@ -289,7 +323,8 @@ No publication or research-data provider has been selected.
 - Apply documented corporate-action policies.
 - Detect missing, stale, duplicated, or inconsistent observations.
 
-No market-data provider has been selected.
+yfinance is the approved initial historical provider. Other market,
+fundamental, and research-data providers remain unresolved.
 
 ### Persistence
 
@@ -368,7 +403,7 @@ components begin development.
 
 ### Data and validation
 
-- Market, fundamental, and research-data providers.
+- Production market-data, fundamental-data, and research-data providers.
 - Licensing, caching, provenance, and point-in-time requirements.
 - Out-of-sample, walk-forward, and regime-validation standards.
 - Benchmark and personalized objective definitions.

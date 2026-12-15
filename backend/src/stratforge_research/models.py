@@ -20,6 +20,7 @@ class MarketDataMetadata:
     symbol: str
     currency: str
     exchange_timezone: str
+    exchange_calendar: str
     source: str
     retrieved_at: datetime
     price_adjustment: PriceAdjustment

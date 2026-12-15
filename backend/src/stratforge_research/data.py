@@ -54,6 +54,7 @@ def _validate_metadata(metadata: MarketDataMetadata) -> MarketDataMetadata:
     _validate_text_field(metadata.symbol, "symbol")
     currency = _validate_text_field(metadata.currency, "currency")
     timezone_name = _validate_text_field(metadata.exchange_timezone, "exchange_timezone")
+    calendar_name = _validate_text_field(metadata.exchange_calendar, "exchange_calendar")
     _validate_text_field(metadata.source, "source")
 
     if not (
@@ -72,6 +73,11 @@ def _validate_metadata(metadata: MarketDataMetadata) -> MarketDataMetadata:
         raise MarketDataValidationError(
             f"Metadata 'exchange_timezone' is not a valid IANA timezone: {timezone_name!r}"
         ) from error
+
+    if not calendar_name.isascii() or calendar_name != calendar_name.upper():
+        raise MarketDataValidationError(
+            "Metadata 'exchange_calendar' must be an uppercase ASCII identifier"
+        )
 
     retrieved_at = metadata.retrieved_at
     if not isinstance(retrieved_at, datetime) or pd.isna(retrieved_at):

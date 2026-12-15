@@ -20,6 +20,7 @@ def metadata() -> MarketDataMetadata:
         symbol="TEST",
         currency="USD",
         exchange_timezone="America/New_York",
+        exchange_calendar="XNYS",
         source="synthetic",
         retrieved_at=datetime(2026, 1, 8, 0, 0, tzinfo=timezone.utc),
         price_adjustment=PriceAdjustment.SPLIT_ADJUSTED,
@@ -80,6 +81,8 @@ def test_validates_normalizes_and_copies_data(
         ({"currency": "usd"}, "currency"),
         ({"currency": "US"}, "currency"),
         ({"exchange_timezone": "Not/A_Timezone"}, "exchange_timezone"),
+        ({"exchange_calendar": ""}, "exchange_calendar"),
+        ({"exchange_calendar": "xnys"}, "exchange_calendar"),
         ({"source": ""}, "source"),
         ({"retrieved_at": datetime(2026, 1, 8)}, "timezone-aware"),
         (
