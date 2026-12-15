@@ -2,3 +2,9 @@ node_modules/
 dist/
 PROJECT_CONTEXT.md
 Progress.md
+
+# Python
+backend/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/

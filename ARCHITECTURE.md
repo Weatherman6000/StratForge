@@ -55,11 +55,31 @@ The LLM may not substitute generated values or narrative reasoning for tool
 results. Its interpretations must link back to recorded experiments and remain
 distinguishable from measured evidence.
 
-### Python-engine inspection before integration
+### Python research package foundation
 
-The existing Python backtesting engine must be inspected before selecting a
-repository layout, integration boundary, or replacement technology. A monorepo
-and modular Python backend remain proposals until that inspection is complete.
+StratForge uses a monorepo containing the existing React/TypeScript frontend and
+an independently testable Python research package under
+`backend/src/stratforge_research`.
+
+The approved initial Python foundation uses:
+
+- uv for Python project, environment, and dependency management.
+- Python 3.11, subject to dependency compatibility.
+- Python dataclasses for future internal data models.
+- pandas for financial time-series data.
+- vectorbt provisionally as the backtest executor behind the research package's
+  own interface.
+- pytest for automated testing.
+
+The Python research package must remain independent of the future API and AI
+agent. API or agent code may depend on the research package, but the research
+package must not depend on API frameworks, LLM SDKs, or orchestration code.
+
+The Finance repository remains a historical research record. Mathematical
+logic, strategy definitions, parameter-sweep techniques, and vectorbt workflows
+may be migrated selectively, with their source repository, commit, notebook,
+and any corrections recorded. StratForge does not depend on those notebooks at
+runtime.
 
 ## Current architecture
 
@@ -96,11 +116,28 @@ index.html --> src/main.tsx --> src/App.tsx --> Browser DOM
 The frontend currently initializes React and displays a root component. It is
 not connected to the portfolio analyzer, a backend, or financial data.
 
+### Python research package foundation
+
+```text
+backend/pyproject.toml
+        |
+        +--> backend/src/stratforge_research
+        |
+        +--> backend/tests
+```
+
+The Python 3.11 project is managed by uv and installed into an isolated
+`backend/.venv`. Its dependencies are resolved in `backend/uv.lock`. The
+`stratforge_research` package is importable and has an initial pytest import
+test, but it does not yet contain strategies, financial calculations, or
+backtesting logic.
+
 ### Current system boundaries
 
 The CLI and React application are separate execution paths. Portfolio data is
-embedded in source code, and there is no API, Python backend, database, agent,
-or persistent state.
+embedded in source code. The Python research package is also independent and is
+not connected to the TypeScript code. There is no API, database, agent, or
+persistent state.
 
 The current TypeScript configuration also has a known layout conflict:
 `vite.config.ts` is included by TypeScript but sits outside the configured
@@ -228,10 +265,11 @@ experiment configurations, metrics, audit history, and references to larger
 artifacts. PostgreSQL is a candidate, but early research-engine work may not
 require a database.
 
-## Repository strategy under consideration
+## Approved repository strategy
 
-A monorepo could keep the frontend, backend, documentation, and contracts in one
-repository.
+The monorepo keeps the frontend, backend, documentation, and future contracts in
+one repository. The frontend remains in its current root-level structure while
+the Python research package is established under `backend/`.
 
 Potential benefits:
 
@@ -247,53 +285,47 @@ Potential costs:
 - Risk of coupling unrelated components.
 - Need for explicit ownership and dependency boundaries.
 
-This choice remains unresolved pending inspection of the Python engine.
+The frontend should not be moved solely to make the directory layout more
+symmetrical. Its location can be reconsidered if separate frontend and CLI
+builds make that change useful.
 
-## Python-engine integration options
+## Approved research integration approach
 
-### Option A: Move the engine into a monorepo
+The historical Finance repository remains separate and unchanged. StratForge
+will partially rebuild its useful research concepts inside the independently
+testable `stratforge_research` package rather than executing or importing the
+notebooks directly.
 
-This would simplify coordinated refactoring and local integration but could
-tightly couple the engine to StratForge and disrupt existing workflows.
-
-### Option B: Keep the engine separate and call it as a service
-
-This would preserve an independent runtime boundary but introduce networking,
-deployment, and API-versioning complexity.
-
-### Option C: Consume the engine as a Python package
-
-This would preserve reuse without requiring a network boundary but introduce
-package versioning and cross-repository coordination.
-
-The engine's modules, dependencies, tests, execution model, and existing users
-must be understood before evaluating these options.
+This approach preserves the notebooks as research provenance while allowing
+timing, data, cost, validation, and testing problems to be corrected during
+migration. vectorbt remains provisional and must be accessed through
+StratForge's own research interface so another execution backend could be
+evaluated later.
 
 ## Proposed data and control boundaries
 
-Subject to Python-engine review, the intended direction is:
+The approved and proposed boundaries are:
 
-- Deterministic Python tools own authoritative quantitative results.
-- TypeScript owns browser interaction and presentation.
-- An API owns validation at the process boundary.
-- The LLM owns research planning and interpretation, not numerical truth.
-- Experiment records own the evidence required for reproduction.
+- **Approved:** The independent Python research package will contain the
+  deterministic tools that own authoritative quantitative results.
+- **Approved:** The LLM owns research planning and interpretation, not numerical
+  truth.
+- **Proposed:** TypeScript owns browser interaction and presentation.
+- **Proposed:** An API owns validation at the process boundary.
+- **Proposed:** Experiment records own the evidence required for reproduction.
 
-Only the deterministic-tools/LLM separation is currently approved. The Python,
-TypeScript, and API ownership details remain proposed.
+The API, agent, and persistence boundaries will be finalized only when those
+components begin development.
 
 ## Unresolved technical decisions
 
 ### Repository and integration
 
-- Monorepo versus multiple repositories.
-- Location and packaging of the Python engine.
-- Python environment and package-management tooling.
-- Frontend/backend layout and API-schema sharing.
+- Whether the frontend should eventually move into its own directory.
+- Future API location and API-schema sharing.
 
 ### Backtesting and research
 
-- Reuse, refactor, supplement, or replace the existing engine.
 - Vectorized, event-driven, or hybrid execution.
 - Strategy and experiment representation.
 - Entry/exit analysis and refinement methodology.
@@ -330,16 +362,14 @@ TypeScript, and API ownership details remain proposed.
 - Testing and continuous-integration structure.
 - Containers, deployment, secrets, monitoring, and cost controls.
 
-## Required next investigation
+## Completed research-engine assessment
 
-Before approving the proposed architecture:
+The Finance repository was inspected and found to be a collection of Jupyter
+research notebooks rather than an importable backtesting package. StratForge
+will preserve it as historical research and selectively migrate validated
+mathematical logic and vectorbt workflows into the independent research
+package.
 
-1. Inspect the existing Python backtesting engine.
-2. Identify its module boundaries, dependencies, and consumers.
-3. Review its strategy, data, execution, and result interfaces.
-4. Review its quantitative assumptions and test coverage.
-5. Determine whether it is vectorized, event-driven, or hybrid.
-6. Evaluate the integration options against actual evidence.
-7. Record approved decisions and their consequences in this document.
-
-Do not restructure the repository before this investigation and decision.
+Strategy schemas, execution timing, data contracts, costs, metrics, and
+validation methodology remain unresolved and must be agreed on before the first
+trading strategy is implemented.
