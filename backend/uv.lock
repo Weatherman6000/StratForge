@@ -1100,6 +1100,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "exchange-calendars" },
+    { name = "numpy" },
     { name = "pandas" },
     { name = "vectorbt" },
     { name = "yfinance" },
@@ -1113,6 +1114,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "exchange-calendars", specifier = ">=4.13.4" },
+    { name = "numpy", specifier = ">=2.4.6" },
     { name = "pandas" },
     { name = "vectorbt" },
     { name = "yfinance", specifier = ">=1.8.0" },
