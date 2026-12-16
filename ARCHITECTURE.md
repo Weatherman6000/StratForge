@@ -181,8 +181,9 @@ The approved initial Python foundation uses:
 - pandas for financial time-series data.
 - NumPy for explicit numerical operations and IEEE-754 finite-value handling.
 - SciPy for established higher-moment and rank-statistic implementations.
-- vectorbt provisionally as the backtest executor behind the research package's
-  own interface.
+- A custom event-driven implementation as the authoritative reference
+  backtester; vectorbt is deferred as possible later acceleration only after
+  behavior-equivalence testing.
 - pytest for automated testing.
 
 The Python research package must remain independent of the future API and AI
@@ -231,8 +232,8 @@ values within supplied rows while accepting calendar gaps.
 
 yfinance is the approved initial provider for research-oriented historical
 stock and ETF data. The research package calls yfinance directly rather than
-through vectorbt so provider behavior remains separate from the provisional
-backtest executor.
+through vectorbt so provider behavior remains separate from both the
+authoritative custom backtester and any future acceleration layer.
 
 The initial retrieval scope is US-listed equities and ETFs compatible with the
 XNYS session calendar. Retrieval verifies Yahoo's instrument type, exchange
@@ -659,17 +660,164 @@ The approved execution contract for the next milestone is:
 - Zero-volume bars remain valid market observations but must not automatically
   be assumed executable.
 
-These rules are documented but not executed in the current milestone. The
-subsequent backtesting milestone will begin with a small custom event-driven
-reference implementation so ordering, gap fills, state, and ambiguity are
-auditable. vectorbt acceleration may be considered later for behavior that can
-be shown equivalent to the reference implementation; it will not define
+These rules are now executed by the custom event-driven reference backtester
+described below. vectorbt acceleration may be considered later only for
+behavior shown equivalent to the reference implementation; it does not define
 StratForge's execution semantics.
 
 A strategy specification is a reproducible candidate configuration. Its
 existence or successful evaluation does not establish statistical credibility,
 economic value after costs, theoretical plausibility, or user-specific
 suitability. Those remain separate research and qualification questions.
+
+### Event-driven reference backtesting
+
+**Current.** `backtesting.py` is the authoritative initial executor for a
+validated `LongOnlyStrategy` and `DailyMarketData`. It supports one asset,
+whole shares, long-only exposure, and at most one open position. The engine is
+deterministic and event-driven; it does not delegate fills or accounting to
+vectorbt.
+
+Immutable `BacktestConfig` objects own the evaluation interval, initial
+capital, whole-share sizing, transaction fees, adverse slippage, and execution
+assumptions. These inputs are outside the strategy search space. The initial
+engine accepts only next-observed-open signals, conservative stop-first
+intrabar conflicts, zero-volume no-fill, mark-to-market terminal positions,
+and day-order expiration requiring a new signal. A strategy requesting an
+optimistic take-profit-first conflict policy is rejected. Automated strategy
+construction must not tune costs, slippage, or execution policies to improve
+historical results.
+
+The evaluation interval is half-open in UTC `bar_end` timestamps. All supplied
+validated rows before the exclusive evaluation end are consumed for causal
+feature warm-up and included in the data fingerprint. Rows before the
+evaluation start cannot create positions, orders, P&L, or equity observations;
+the engine starts flat at the first evaluation bar. Rows at or after the
+evaluation end are neither validated as consumed observations nor passed to
+feature evaluation, so changing later rows cannot affect the experiment's
+trades, equity, or consumed-data fingerprint.
+
+Each observed evaluation session uses this sequence:
+
+1. At the open, attempt the single day order scheduled by the preceding
+   completed bar. An unsuccessful attempt expires; it is retried only if a new
+   close signal schedules another order.
+2. If a position remains open, check its persistent protective stop and target
+   against the daily open/high/low. A rejected protective attempt does not
+   deactivate the risk rule.
+3. Mark cash and any open position to the observed close and verify the
+   accounting identity.
+4. While long, evaluate the recursive exit tree with precomputed causal market
+   leaves and current position state, then apply the maximum-holding rule.
+5. While flat, evaluate the entry tree. A true completed-bar result schedules
+   an order for the next observed evaluation open.
+6. Record the close equity state. No close signal fills on that same close.
+
+Entry signals while long are ignored rather than pyramided. Exit conditions
+while flat have no executable effect. A maximum-holding trigger is the primary
+reason when it coincides with the strategy exit tree, with the latter retained
+as a secondary reason. Scheduled opening exits precede protective checks;
+protective fills precede all close-evaluated decisions. A terminal order with
+no later evaluation bar is recorded as expired, never filled outside the
+configured period.
+
+The entry session is holding bar one. Each observed session held through at
+least part of the daily bar counts once; a later position closed at an opening
+gap does not gain another holding bar. Weekends, holidays, and other ordinary
+exchange closures do not create bars. `exchange-calendars` separately finds
+expected exchange sessions missing from the supplied observations. Each gap
+records the expected close and surrounding observed bars. If an order crosses
+such a gap, it uses the next observed open and records the number of missing
+expected sessions; the engine cannot reconstruct the missing price or prove
+that the order could have filled earlier.
+
+Zero volume prevents scheduled and protective fills. This is a deliberately
+coarse daily-data rule, not a realistic liquidity, participation, or partial
+fill model. In particular, yfinance may use zero when volume is unavailable.
+The engine still marks an unclosed position using the observed close and
+reports a warning.
+
+Observed OHLC prices, derived protective thresholds, reference-price kinds,
+and simulated execution prices remain separate in every execution record.
+Adverse slippage raises simulated buys and lowers simulated sells. A long stop
+gapped below its threshold uses the observed open; otherwise a touched stop
+uses the threshold. A target gapped above its threshold uses the open;
+otherwise a touched target uses the threshold as a simulation reference. The
+latter is not a claim that a real limit order was guaranteed to fill. Slippage
+may make the simulated take-profit execution lower than its trigger.
+
+When one daily bar touches both protective thresholds without an opening gap
+resolving the order, the engine selects the stop and records the target as a
+secondary reason and the event as ambiguous. It never fabricates an intraday
+timestamp or price path. Likewise, a protective exit's full daily high and low
+may contain movements occurring after the assumed exit. MFE and MAE therefore
+use only completed earlier bars plus the known opening price and reached
+trigger on that exit bar, and the trade records explicit censoring and an
+incomplete-observation explanation. An opening exit includes only the opening
+price from its exit session.
+
+Fixed-share entries either fill completely or are rejected for insufficient
+capital. Equity-fraction sizing deducts the fixed fee and proportional fee
+before flooring to whole shares. Entry orders cannot make cash negative. An
+exit is never blocked by an extreme fee, because doing so would preserve risk;
+an extreme configuration can therefore produce negative cash and is visible
+in its ledger. Monetary calculations use Python binary floating point without
+per-transaction currency rounding. Whole-share quantities remain integers,
+and accounting identities use explicit absolute and relative tolerances.
+
+For quantity `q`, simulated entry and exit prices `P_b` and `P_s`, entry and
+exit fees `F_b` and `F_s`, and observed close `C_t`:
+
+```text
+entry debit        = q * P_b + F_b
+exit credit        = q * P_s - F_s
+realized P&L       = exit credit - entry debit
+open market value  = q * C_t
+unrealized P&L     = open market value - entry debit
+equity             = cash + open market value
+equity - initial   = cumulative realized P&L + unrealized P&L
+```
+
+The existing position-dependent strategy metric remains the price return
+`C_t / P_b - 1`; transaction fees do not silently change strategy behavior.
+The equity curve and terminal snapshot separately report fee-adjusted
+unrealized return as `unrealized P&L / entry debit`.
+
+The split-adjusted market-data policy means quantities are normalized adjusted
+share units. No explicit split event changes shares or cash, and dividends are
+not credited. Provider revisions to historical adjustments can change prices,
+sizing, and results, which is why the exact consumed rows and interpretation
+metadata are fingerprinted.
+
+Backtest results contain immutable execution and trade ledgers, a close-indexed
+mark-to-market equity DataFrame, terminal position state, gap records,
+diagnostic counts and warnings, canonical configuration and provenance, and
+separate strategy-behavior, full-strategy-document, configuration,
+consumed-market-data, and complete-experiment SHA-256 fingerprints. Execution
+records preserve decision and bar-end timestamps, observed OHLCV, reference and
+simulated prices, quantities, fees, slippage, cash changes, statuses, reasons,
+and condition observations. Trade records preserve entry and exit decisions,
+holding bars, cost attribution, realized or terminal unrealized P&L, MFE/MAE,
+censoring, and price timestamps. Together with the exact data fingerprint and
+metadata, these fields support future post-exit-return, profit-capture,
+profit-giveback, entry/exit efficiency, and holding-period analysis.
+
+An open terminal position is retained as an open trade and explicit terminal
+snapshot, marked to the final observed close. The engine does not fabricate a
+liquidation, exit fee, realized P&L, or later observation.
+
+Configurable limits bound consumed and evaluation rows, executions, trades,
+gaps, whole-share quantity, monetary magnitude, canonical JSON, and streamed
+fingerprint bytes. Existing strategy and feature limits remain authoritative.
+The engine verifies its portfolio identity at every evaluation close.
+
+No performance statistics or benchmark are calculated yet. The equity curve
+can later support returns, drawdown, volatility, exposure, and benchmark
+alignment; trade and execution ledgers can support turnover, holding-period,
+cost, and efficiency summaries; and fingerprints allow robustness comparisons
+to distinguish data, strategy, configuration, and engine-semantic changes.
+These later analyses must still distinguish statistical support, economic
+value, theoretical plausibility, and user-specific qualification.
 
 ## Current architecture
 
@@ -725,8 +873,10 @@ mathematical primitives, baseline financial indicators, and a bounded feature
 expression evaluator. It also contains explicit forward research outcomes and
 exploratory statistical summaries, plus a reduced chronological mean-effect
 validation framework. It now contains bounded dynamic strategy specifications
-and causal market-condition signal evaluation. It does not contain order
-execution, portfolio accounting, performance measurement, or backtesting.
+and causal market-condition signal evaluation, plus the authoritative initial
+event-driven backtester with execution and trade ledgers, portfolio accounting,
+and mark-to-market equity curves. It does not yet contain performance metrics,
+benchmark comparison, optimization, persistent experiments, or live trading.
 
 ### Current system boundaries
 
@@ -895,9 +1045,10 @@ notebooks directly.
 
 This approach preserves the notebooks as research provenance while allowing
 timing, data, cost, validation, and testing problems to be corrected during
-migration. vectorbt remains provisional and must be accessed through
-StratForge's own research interface so another execution backend could be
-evaluated later.
+migration. The custom event-driven engine is authoritative. vectorbt remains a
+possible later acceleration layer and must be accessed through StratForge's
+own research interface only after equivalent trades, costs, and equity are
+demonstrated against the reference engine.
 
 ## Proposed data and control boundaries
 
@@ -923,12 +1074,14 @@ components begin development.
 
 ### Backtesting and research
 
-- Detailed design of the approved custom event-driven reference backtester and
-  the equivalence boundary for any later vectorbt acceleration.
-- Experiment representation and its binding to strategy, data, execution, and
-  validation fingerprints.
+- The equivalence boundary and golden-ledger validation required before any
+  later vectorbt acceleration.
+- Durable experiment representation beyond the implemented in-memory
+  strategy, data, configuration, and experiment fingerprints.
 - Entry/exit analysis and refinement methodology.
-- Position sizing, costs, slippage, calendars, and corporate actions.
+- Performance metrics, benchmark comparison, and user qualification rules.
+- More realistic liquidity, partial-fill, spread, market-impact, fractional
+  share, dividend, tax, and corporate-action behavior.
 - Statistical discovery methods and multiple-testing controls.
 - Selection and use of reputable external research.
 
@@ -969,8 +1122,10 @@ will preserve it as historical research and selectively migrate validated
 mathematical logic and vectorbt workflows into the independent research
 package.
 
-Market-data, feature, validation, and strategy schemas are now implemented.
-The next backtesting milestone will use the approved custom event-driven
-reference approach. Position sizing, fill models beyond the documented initial
-timing and protective-order assumptions, costs, metrics, and experiment-level
-reproducibility remain unresolved.
+Market-data, feature, validation, strategy, and authoritative initial
+event-driven backtesting are now implemented. The backtester includes explicit
+whole-share sizing, fixed and proportional fees, adverse slippage, conservative
+daily protective exits, accounting, ledgers, data-gap reporting, and
+experiment fingerprints. Performance metrics, benchmarks, strategy
+optimization, richer fill and corporate-action models, persistence, APIs, and
+AI orchestration remain future work.
